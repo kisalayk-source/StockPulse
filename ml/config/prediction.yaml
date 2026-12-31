@@ -85,6 +85,11 @@ features:
   government: true
   market_regime: false
 
+ranking:
+  enabled: true
+  max_symbols: 12
+  horizon: 5d
+
 evaluation:
   # Walk-forward / ablation defaults for ml.backtesting.run_backtest
   walk_forward:

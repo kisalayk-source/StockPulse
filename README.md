@@ -10,6 +10,7 @@ Paper-first trading workstation for US equities and single-leg options. Forecast
 - **Path forecasts** — Kronos (single model) or ensemble overlay; short / long horizons; path turns and decision context
 - **Chart research overlays** — toggle SMA / EMA / Bollinger / RSI / MACD / engulfing markers; strategy engines Chopper, MA Cross, BB Revert (research markers only) — [docs/chart-research.md](./docs/chart-research.md)
 - **Hybrid prediction** — calibrated model stance (BUY/HOLD/SELL) from the `ml/` stack with pattern features (`feature_version` 1.2.0); see [docs/mvp-roadmap.md](./docs/mvp-roadmap.md) (plain language) and [docs/stock-prediction-architecture.md](./docs/stock-prediction-architecture.md)
+- **Universe ranking** — HMM next-state, company-graph GNN marks, and XGBoost ranking on Market; hybrid stance stays separate — [docs/ranking.md](./docs/ranking.md)
 - **How forecasts work (non-tech)** — chart path vs model stance vs overlays: [docs/how-forecast-works.md](./docs/how-forecast-works.md)
 - **MVP roadmap (non-tech)** — what MVP-1…7 and agent alignment mean in everyday terms: [docs/mvp-roadmap.md](./docs/mvp-roadmap.md)
 - **Sentiment & news** — public news sentiment plus investor/regime cues; merged news feed

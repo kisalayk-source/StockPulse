@@ -154,6 +154,7 @@ All routes use the `/api/v1` prefix.
 - `GET /stocks/{ticker}/signals`
 - `GET /stocks/{ticker}/risk`
 - `GET /stocks/{ticker}/explanation`
+- `GET/POST /ranking` — HMM + GNN + XGBoost universe ranking (see [docs/ranking.md](../docs/ranking.md))
 - `GET/PUT /trading-agent/config` — saved risk portfolio (`universe`, max 50), intervals, risk
 - `POST /trading-agent/start` \| `pause` \| `resume` \| `emergency-stop`
 - `POST /trading-agent/cycle` — optional ad-hoc `symbols` (not required in universe); see [docs/trading-agent.md](../docs/trading-agent.md)

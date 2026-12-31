@@ -8,6 +8,7 @@ Notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Universe ranking (HMM + GNN + XGBoost)** — Market ranking panel: Gaussian HMM next-state, company graph from sector / shared 13F holders / return correlation, GCN node marks, and an XGBoost ranker. Hybrid BUY/HOLD/SELL stance is unchanged. API: `GET/POST /ranking`.
 - **Chart research overlays** — Market chart toggles for SMA 20/50, EMA 12/26, Bollinger, RSI 14, MACD (pane + histogram), and engulfing pattern arrows (`frontend/src/indicators.ts`, `MarketChart.tsx`). Docs: [docs/chart-research.md](./docs/chart-research.md).
 - **Strategy engines beyond Chopper** — **MA Cross** (EMA 12/26) and **BB Revert** (Bollinger mean-revert) alongside Chopper; shared `frontend/src/strategies.ts`, strategy summary panel, research markers only.
 - **Stance pattern features (`feature_version` 1.2.0)** — SMA cross / trend align, SMA20 slope, higher-high/higher-low, close location, body ratio, engulfing flags, gap return in `ml/features/technical/price_structure.py`; ablation group `patterns`; registry keys bump so models retrain on the new matrix. Docs: [docs/feature-engine.md](./docs/feature-engine.md).

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sys
+import threading
+import time
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -87,6 +89,8 @@ class PredictionService:
         self.enabled = bool(getattr(settings, "prediction_enabled", True))
         self._dependency_error = _xgboost_import_error()
         self._horizon_to_bars = horizon_to_bars
+        self._rank_lock = threading.Lock()
+        self._rank_cache: dict[tuple[tuple[str, ...], str], tuple[float, dict[str, Any]]] = {}
         if kronos is not None:
             self.bind_kronos(kronos)
 
@@ -290,3 +294,95 @@ class PredictionService:
             "signal": result["signal"],
             "explanation": result["explanation"],
         }
+
+    def load_ranking_context(self, session: Any, tickers: list[str]) -> dict[str, Any]:
+        """Load PIT graph inputs already stored for the ranking universe."""
+        symbols = [str(ticker).upper() for ticker in tickers]
+        mappings: list[dict[str, Any]] = []
+        holdings: list[dict[str, Any]] = []
+        accumulation: dict[str, float] = {}
+        if session is None or not symbols:
+            return {"mappings": mappings, "holdings": holdings, "accumulation": accumulation}
+        try:
+            from app.sec.db_models import AccumulationScore, InstitutionalHolding, SecCompanyMapping, SecFiling
+        except Exception:
+            return {"mappings": mappings, "holdings": holdings, "accumulation": accumulation}
+
+        for row in session.query(SecCompanyMapping).filter(SecCompanyMapping.ticker.in_(symbols)).all():
+            mappings.append(
+                {
+                    "ticker": row.ticker,
+                    "sector": row.sector,
+                    "industry": row.industry,
+                }
+            )
+        holding_rows = (
+            session.query(InstitutionalHolding)
+            .filter(InstitutionalHolding.issuer_ticker.in_(symbols))
+            .all()
+        )
+        accessions = {row.accession_number for row in holding_rows if row.accession_number}
+        filing_dates: dict[str, Any] = {}
+        if accessions:
+            for filing in session.query(SecFiling).filter(SecFiling.accession_number.in_(accessions)).all():
+                filing_dates[filing.accession_number] = filing.filing_date.isoformat() if filing.filing_date else None
+        for row in holding_rows:
+            holdings.append(
+                {
+                    "issuer_ticker": row.issuer_ticker,
+                    "manager_cik": row.manager_cik,
+                    "manager_name": row.manager_name,
+                    "shares": row.shares,
+                    "filing_date": filing_dates.get(row.accession_number),
+                    "report_period": row.report_period.isoformat() if row.report_period else None,
+                }
+            )
+        scores = (
+            session.query(AccumulationScore)
+            .filter(AccumulationScore.ticker.in_(symbols))
+            .order_by(AccumulationScore.ticker, AccumulationScore.score_date.desc())
+            .all()
+        )
+        for row in scores:
+            ticker = row.ticker.upper()
+            if ticker not in accumulation:
+                accumulation[ticker] = float(row.score)
+        return {"mappings": mappings, "holdings": holdings, "accumulation": accumulation}
+
+    def rank(
+        self,
+        tickers: list[str],
+        *,
+        horizon: str = "5d",
+        mappings: list[dict[str, Any]] | None = None,
+        holdings: list[dict[str, Any]] | None = None,
+        accumulation: dict[str, float] | None = None,
+    ) -> dict[str, Any]:
+        self._require_ready()
+        from ml.ranking import RankingEngine, normalize_rank_symbols
+
+        symbols = normalize_rank_symbols(tickers)
+        cache_key = (tuple(symbols), str(horizon))
+        with self._rank_lock:
+            cached = self._rank_cache.get(cache_key)
+            if cached and (time.time() - cached[0]) < 90:
+                return dict(cached[1])
+            lookback = min(180, int(self.engine.config.get("prediction", {}).get("lookback_bars", 400)))
+            bars_by_ticker: dict[str, list[dict[str, Any]]] = {}
+            for ticker in symbols:
+                try:
+                    bars_by_ticker[ticker] = self._fetch_daily_bars(ticker, limit=lookback)
+                except Exception:
+                    bars_by_ticker[ticker] = []
+            engine = RankingEngine()
+            result = engine.rank(
+                symbols,
+                bars_by_ticker,
+                mappings=mappings,
+                holdings=holdings,
+                accumulation=accumulation,
+                horizon=horizon,
+            )
+            result["symbols"] = symbols
+            self._rank_cache[cache_key] = (time.time(), result)
+            return dict(result)

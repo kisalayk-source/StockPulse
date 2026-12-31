@@ -273,6 +273,37 @@ class FakePrediction:
             "explanation": result["explanation"],
         }
 
+    def load_ranking_context(self, session, tickers: list[str]) -> dict:
+        return {"mappings": [], "holdings": [], "accumulation": {}}
+
+    def rank(self, tickers: list[str], *, horizon: str = "5d", **kwargs) -> dict:
+        ranked = []
+        for index, ticker in enumerate(tickers, start=1):
+            ranked.append(
+                {
+                    "rank": index,
+                    "ticker": ticker.upper(),
+                    "score": 1.0 / index,
+                    "hmm_current_state": "BULL",
+                    "hmm_next_state": "BULL",
+                    "hmm_next_state_probability": 0.66,
+                    "gnn_score": 0.7,
+                    "neighbors": [],
+                    "return_5d": 0.01,
+                    "return_20d": 0.02,
+                }
+            )
+        return {
+            "horizon": horizon,
+            "method": "xgboost_ranker",
+            "as_of": "2026-08-12",
+            "generated_at": "2026-08-12T18:00:00+00:00",
+            "universe": [ticker.upper() for ticker in tickers],
+            "ranked": ranked,
+            "graph": {"nodes": [ticker.upper() for ticker in tickers], "edge_count": 0, "edges": []},
+            "note": "Research ranking only.",
+        }
+
 
 def settings(**overrides) -> Settings:
     defaults = {"database_url": "sqlite://"}
@@ -318,6 +349,17 @@ def test_prediction_api_endpoints() -> None:
         explanation = client.get("/api/v1/stocks/AAPL/explanation", headers=headers)
         assert explanation.status_code == 200
         assert "72%" in explanation.json()["explanation"]["text"]
+
+        ranking = client.post(
+            "/api/v1/ranking",
+            headers=headers,
+            json={"symbols": ["AAPL", "MSFT", "NVDA"], "horizon": "5d", "symbol": "AAPL"},
+        )
+        assert ranking.status_code == 200, ranking.text
+        body = ranking.json()
+        assert body["ranked"][0]["ticker"] == "AAPL"
+        assert body["ranked"][0]["hmm_next_state"] == "BULL"
+        assert "gnn_score" in body["ranked"][0]
 
 
 def test_prediction_uses_saved_user_alpaca_credentials() -> None:

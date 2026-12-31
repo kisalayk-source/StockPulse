@@ -125,6 +125,14 @@ def explain_prediction(structured: dict[str, Any], *, llm_enabled: bool = False)
         drivers.append(f"Signal confidence: {format_pct(confidence)}")
     if regime:
         drivers.append(f"Market regime: {regime}")
+    hmm = None
+    if isinstance(regime_raw, dict):
+        hmm = regime_raw.get("hmm")
+    if isinstance(hmm, dict) and hmm.get("next_state"):
+        drivers.append(
+            f"HMM next state: {hmm.get('next_state')} "
+            f"({format_pct(hmm.get('next_state_probability') or 0.0)})"
+        )
     if structured.get("calibration_method"):
         drivers.append(f"Calibration method: {structured['calibration_method']}")
 

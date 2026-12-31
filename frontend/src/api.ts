@@ -102,6 +102,38 @@ export interface HybridPrediction {
   modelAgreement?: number | null
   explanationText?: string
   marketRegime?: string
+  hmmCurrentState?: string
+  hmmNextState?: string
+  hmmNextStateProbability?: number | null
+}
+
+export interface RankingNeighbor {
+  ticker: string
+  weight: number | null
+  kinds: string[]
+}
+
+export interface RankingRow {
+  rank: number
+  ticker: string
+  score: number | null
+  hmmCurrentState?: string
+  hmmNextState?: string
+  hmmNextStateProbability?: number | null
+  gnnScore?: number | null
+  neighbors: RankingNeighbor[]
+  return5d?: number | null
+  return20d?: number | null
+}
+
+export interface RankingResponse {
+  horizon: string
+  method: string
+  asOf?: string
+  generatedAt?: string
+  universe: string[]
+  ranked: RankingRow[]
+  note?: string
 }
 
 export type ChartInterval = '1Min' | '5Min' | '15Min' | '1Hour' | '1Day'
@@ -1067,16 +1099,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
       : `req-${Date.now()}-${Math.random().toString(16).slice(2)}`
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Request-ID': requestId,
-      ...(API_KEY ? { 'X-API-Key': API_KEY } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init?.headers,
-    },
-  })
+  const timeoutMs = path.startsWith('/auth/me') ? 12_000 : undefined
+  const controller = timeoutMs ? new AbortController() : null
+  const timer = timeoutMs ? window.setTimeout(() => controller?.abort(), timeoutMs) : undefined
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      signal: init?.signal ?? controller?.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Request-ID': requestId,
+        ...(API_KEY ? { 'X-API-Key': API_KEY } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init?.headers,
+      },
+    })
+  } catch (error) {
+    if (timer) window.clearTimeout(timer)
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error('Session check timed out')
+    }
+    throw error
+  }
+  if (timer) window.clearTimeout(timer)
   const echoed = headerGet(response, 'X-Request-ID') || requestId
   setLastRequestId(echoed)
   const payload: unknown = response.status === 204 ? null : await response.json().catch(() => null)
@@ -1607,6 +1653,7 @@ export const api = {
     ))
     const explanation = object(payload.explanation)
     const regime = object(payload.market_regime)
+    const hmm = object(regime.hmm)
     const modelPredictionsRaw = object(payload.model_predictions)
     const modelPredictions: Record<string, number> = {}
     for (const [key, value] of Object.entries(modelPredictionsRaw)) {
@@ -1626,6 +1673,49 @@ export const api = {
       modelAgreement: number(payload.model_agreement),
       explanationText: text(explanation.text) || undefined,
       marketRegime: text(regime.regime) || undefined,
+      hmmCurrentState: text(hmm.current_state) || undefined,
+      hmmNextState: text(hmm.next_state) || undefined,
+      hmmNextStateProbability: number(hmm.next_state_probability),
+    }
+  },
+  ranking: async (
+    symbols: string[] = [],
+    horizon: PredictionHorizon = '5d',
+    symbol?: string,
+  ): Promise<RankingResponse> => {
+    const payload = object(await request<unknown>('/ranking', {
+      method: 'POST',
+      body: JSON.stringify({ symbols, horizon, symbol }),
+    }))
+    return {
+      horizon: text(payload.horizon, horizon),
+      method: text(payload.method, 'xgboost_ranker'),
+      asOf: text(payload.as_of) || undefined,
+      generatedAt: text(payload.generated_at) || undefined,
+      universe: list(payload.universe).map((item) => text(item)).filter(Boolean),
+      note: text(payload.note) || undefined,
+      ranked: list(payload.ranked).map((entry) => {
+        const item = object(entry)
+        return {
+          rank: number(item.rank) ?? 0,
+          ticker: text(item.ticker).toUpperCase(),
+          score: number(item.score),
+          hmmCurrentState: text(item.hmm_current_state) || undefined,
+          hmmNextState: text(item.hmm_next_state) || undefined,
+          hmmNextStateProbability: number(item.hmm_next_state_probability),
+          gnnScore: number(item.gnn_score),
+          return5d: number(item.return_5d),
+          return20d: number(item.return_20d),
+          neighbors: list(item.neighbors).map((neighbor) => {
+            const row = object(neighbor)
+            return {
+              ticker: text(row.ticker).toUpperCase(),
+              weight: number(row.weight),
+              kinds: list(row.kinds).map((kind) => text(kind)).filter(Boolean),
+            }
+          }),
+        }
+      }),
     }
   },
   movers: async (refresh = false): Promise<MoversResponse> => {

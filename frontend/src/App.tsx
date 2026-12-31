@@ -23,6 +23,7 @@ import {
 import { AuthScreen } from './AuthScreen'
 import { MarketChart } from './MarketChart'
 import { MoversPanel } from './MoversPanel'
+import { RankingPanel } from './RankingPanel'
 import { PortfolioPanel, type HoldSuggestion } from './PortfolioPanel'
 import { OrderReview, type ReviewOrder } from './OrderReview'
 import { SettingsModal } from './SettingsModal'
@@ -273,6 +274,18 @@ function DecisionPanel({
                 : prediction.horizon === '5d'
                   ? 'next ~5 trading days (forward)'
                   : prediction.horizon
+              : '—'}
+          </strong>
+        </div>
+        <div>
+          <span>HMM state</span>
+          <strong>{prediction?.hmmCurrentState ? prediction.hmmCurrentState.replaceAll('_', ' ') : '—'}</strong>
+        </div>
+        <div>
+          <span>HMM next state</span>
+          <strong>
+            {prediction?.hmmNextState
+              ? `${prediction.hmmNextState.replaceAll('_', ' ')}${prediction.hmmNextStateProbability == null ? '' : ` · ${formatPercent(prediction.hmmNextStateProbability, false)}`}`
               : '—'}
           </strong>
         </div>
@@ -1537,6 +1550,11 @@ function App() {
         <MoversPanel
           onSelectSymbol={(ticker) => { setSymbol(ticker.toUpperCase()); setSelectedContract(null) }}
           onHoldSuggestions={setHoldSuggestions}
+        />
+        <RankingPanel
+          symbol={symbol}
+          favoriteTickers={favorites.map((row) => row.ticker)}
+          onSelectSymbol={(ticker) => { setSymbol(ticker.toUpperCase()); setSelectedContract(null) }}
         />
         <PortfolioPanel
           account={account}

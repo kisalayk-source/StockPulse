@@ -11,6 +11,7 @@ Plain-language MVP overview: [mvp-roadmap.md](./mvp-roadmap.md).
 | GET | `/stocks/{ticker}/signals` | Signal + probability summary |
 | GET | `/stocks/{ticker}/risk` | Signal risk assessment |
 | GET | `/stocks/{ticker}/explanation` | Template/LLM explanation (MVP-7; LLM only when research AI is on) |
+| GET/POST | `/ranking` | Cross-sectional rank from HMM next state, GNN company marks, and XGBoost (see [ranking.md](./ranking.md)) |
 
 Horizons: `1d`, `5d`, `20d`.
 

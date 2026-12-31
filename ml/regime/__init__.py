@@ -6,6 +6,10 @@ from typing import Any
 
 import pandas as pd
 
+from ml.regime.hmm import hmm_feature_dict, predict_next_state, predict_state_path
+
+__all__ = ["classify_market_regime", "hmm_feature_dict", "predict_next_state", "predict_state_path"]
+
 
 def classify_market_regime(ohlcv: pd.DataFrame, *, market: dict[str, Any] | None = None) -> dict[str, Any]:
     """Lightweight local regime from price trend/vol; market breadth lands later."""

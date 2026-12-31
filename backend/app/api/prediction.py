@@ -6,6 +6,7 @@ import re
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -26,6 +27,12 @@ ServiceDep = Annotated[Services, Depends(get_services)]
 SessionDep = Annotated[Session, Depends(get_session)]
 UserDep = Annotated[User, Depends(get_current_user)]
 _TICKER = re.compile(r"^[A-Za-z][A-Za-z.\-]{0,15}$")
+
+
+class RankingRequest(BaseModel):
+    symbols: list[str] = Field(default_factory=list)
+    horizon: str = "5d"
+    symbol: str | None = None
 
 
 def _ticker(symbol: str) -> str:
@@ -290,4 +297,100 @@ async def get_explanation(
         service.explanation,
         symbol,
         horizon=horizon,
+    )
+
+
+def _ranking_symbols(payload_symbols: list[str], current: str | None, session: Session, user: User) -> list[str]:
+    from app.models import UserFavorite
+    from app.services.prediction import _ensure_repo_root_on_path
+
+    _ensure_repo_root_on_path()
+    from ml.ranking import normalize_rank_symbols
+
+    requested = [_ticker(item) for item in payload_symbols if str(item or "").strip()]
+    extra: list[str] = []
+    if current:
+        extra.append(_ticker(current))
+    if not requested:
+        favorites = (
+            session.query(UserFavorite)
+            .filter(UserFavorite.user_id == user.id)
+            .order_by(UserFavorite.created_at.asc())
+            .all()
+        )
+        extra.extend(row.ticker for row in favorites)
+    return normalize_rank_symbols(requested, extra=extra)
+
+
+async def _run_ranking(
+    user: User,
+    session: Session,
+    services: Services,
+    request: Request,
+    *,
+    symbols: list[str],
+    horizon: str,
+    symbol: str | None,
+) -> dict[str, Any]:
+    enforce_rate_limit(
+        request,
+        "ranking",
+        getattr(services.settings, "prediction_rate_limit_per_minute", 30),
+    )
+    if horizon not in {"1d", "5d", "20d"}:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid horizon")
+    service = _prediction_service(services)
+    tickers = _ranking_symbols(symbols, symbol, session, user)
+    context = service.load_ranking_context(session, tickers) if hasattr(service, "load_ranking_context") else {}
+    credentials = resolve_market_broker_credentials(session, services.settings, user)
+    return await run_in_threadpool(
+        _prediction_with_credentials,
+        credentials,
+        service.rank,
+        tickers,
+        horizon=horizon,
+        mappings=context.get("mappings"),
+        holdings=context.get("holdings"),
+        accumulation=context.get("accumulation"),
+    )
+
+
+@router.get("/ranking")
+async def get_ranking(
+    services: ServiceDep,
+    request: Request,
+    user: UserDep,
+    session: SessionDep,
+    horizon: str = Query(default="5d", pattern=r"^(1d|5d|20d)$"),
+    symbol: str | None = Query(default=None),
+    symbols: str | None = Query(default=None),
+) -> dict[str, Any]:
+    parsed = [item.strip() for item in (symbols or "").split(",") if item.strip()]
+    return await _run_ranking(
+        user,
+        session,
+        services,
+        request,
+        symbols=parsed,
+        horizon=horizon,
+        symbol=symbol,
+    )
+
+
+@router.post("/ranking")
+async def post_ranking(
+    payload: RankingRequest,
+    services: ServiceDep,
+    request: Request,
+    user: UserDep,
+    session: SessionDep,
+) -> dict[str, Any]:
+    return await _run_ranking(
+        user,
+        session,
+        services,
+        request,
+        symbols=list(payload.symbols or []),
+        horizon=payload.horizon or "5d",
+        symbol=payload.symbol,
     )

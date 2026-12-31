@@ -167,5 +167,6 @@ max 50). Manual cycles may pass any valid ticker list via `POST /trading-agent/c
 - [DEVELOPMENT.md](./DEVELOPMENT.md) — local setup, path forecast vs prediction
 - [SEC_ACCUMULATION.md](./SEC_ACCUMULATION.md) — EDGAR pipeline
 - [government.md](./government.md) — government contract analysis
+- [ranking.md](./ranking.md) — HMM / GNN / XGBoost universe ranking
 - [BACKTEST.md](./BACKTEST.md) — portfolio backtester (`kronos_backtest/`)
 - Feature / model / risk / eval docs under `docs/` (linked from the MVP roadmap)

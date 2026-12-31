@@ -26,7 +26,7 @@ from ml.models.lightgbm_model import LightGBMModel
 from ml.models.targets import add_forward_return_target
 from ml.models.xgboost_model import XGBoostModel
 from ml.observability import log_prediction
-from ml.regime import classify_market_regime
+from ml.regime import classify_market_regime, predict_next_state
 from ml.registry import ModelRegistry, ModelRecord
 from ml.risk import apply_risk_gate, assess_risk
 
@@ -108,7 +108,8 @@ class PredictionEngine:
             government_config=government_config,
         )
         regime = classify_market_regime(ohlcv)
-        snapshot.market_regime = regime
+        hmm = predict_next_state(ohlcv)
+        snapshot.market_regime = {**regime, "hmm": hmm}
 
         model_features = _merge_model_features(snapshot, feature_flags)
         gov_events_for_train = government_events if feature_flags.get("government", False) else None
@@ -243,7 +244,7 @@ class PredictionEngine:
             "horizon": horizon_key,
             "model_predictions": {k: round(v, 6) for k, v in model_probs.items()},
             "model_agreement": round(agreement, 6),
-            "market_regime": regime,
+            "market_regime": snapshot.market_regime,
             "technical_score": _technical_score(tech),
             "institutional_score": _institutional_score(snapshot.sec),
             "fundamental_score": _fundamental_score(snapshot.fundamentals),
@@ -278,7 +279,7 @@ class PredictionEngine:
             else str(training_cutoff),
             "decision": decision,
             "risk": risk,
-            "market_regime": regime,
+            "market_regime": snapshot.market_regime,
             "explanation": explanation,
             "calibration_method": cal_method,
             "latency_ms": latency_ms,

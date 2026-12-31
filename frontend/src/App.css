@@ -201,6 +201,15 @@ main { width: 100%; max-width: none; margin: 0; padding: 24px 28px 40px; }
 .movers-table button { border: 0; background: transparent; color: var(--text); font-weight: 800; letter-spacing: .02em; padding: 0; }
 .movers-table button:hover { color: var(--purple); }
 .movers-card .disclaimer { padding: 8px 16px; }
+.ranking-note { margin: 0 16px 10px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.ranking-table tbody tr.selected { background: rgba(169,133,255,.08); }
+.ranking-connections { padding: 10px 16px 4px; }
+.ranking-connections strong { display: block; margin-bottom: 6px; font-size: 12px; }
+.ranking-connections ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ranking-connections li { display: flex; gap: 6px; align-items: center; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 11px; }
+.ranking-connections button { border: 0; background: transparent; color: var(--text); font-weight: 800; padding: 0; }
+.ranking-connections span, .ranking-connections p { color: var(--muted); }
+.ranking-card .disclaimer { padding: 8px 16px; }
 .portfolio-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 0 16px 12px; }
 .portfolio-summary div { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: #0a0f16; }
 .portfolio-summary span { display: block; color: var(--muted); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
